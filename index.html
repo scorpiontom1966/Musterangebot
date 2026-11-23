@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Musterangebot-Generator</title>
+<meta name="theme-color" content="#0b7a4b">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Musterangebot">
+<style>
+  :root { --g:#0b7a4b; --g2:#e8f4ee; --bg:#f5f6f8; --tx:#1d2330; --mu:#667085; --bd:#d9dee5; --err:#b42318; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--tx); }
+  header { background:var(--g); color:#fff; padding:16px 20px; }
+  header h1 { margin:0; font-size:20px; }
+  header p { margin:2px 0 0; opacity:.85; font-size:13px; }
+  header { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+  #installBtn { display:none; background:#fff; color:var(--g); font-weight:600; white-space:nowrap; }
+  main { max-width:640px; margin:0 auto; padding:16px; }
+  .card { background:#fff; border:1px solid var(--bd); border-radius:12px; padding:16px; margin-bottom:14px; }
+  .card h2 { margin:0 0 10px; font-size:15px; display:flex; align-items:center; gap:8px; }
+  .num { background:var(--g); color:#fff; width:22px; height:22px; border-radius:50%; display:inline-grid; place-items:center; font-size:12px; }
+  label { display:block; font-size:13px; color:var(--mu); margin:10px 0 4px; }
+  input { width:100%; padding:10px 12px; border:1px solid var(--bd); border-radius:8px; font:inherit; }
+  input:focus { outline:2px solid var(--g); border-color:transparent; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .row3 { display:grid; grid-template-columns:120px 1fr; gap:12px; }
+  button { font:inherit; border:0; border-radius:8px; padding:10px 14px; cursor:pointer; }
+  .pri { background:var(--g); color:#fff; font-weight:600; width:100%; padding:13px; margin-top:16px; font-size:16px; }
+  .pri:disabled { opacity:.5; cursor:default; }
+  .sec { background:var(--g2); color:var(--g); font-weight:600; }
+  .status { font-size:14px; margin-top:8px; }
+  .ok { color:var(--g); } .bad { color:var(--err); } .mu { color:var(--mu); font-size:13px; }
+  .folder { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .folder b { word-break:break-all; }
+  #result { display:none; }
+  #result ul { margin:6px 0 0; padding-left:18px; }
+  .btns { display:flex; gap:10px; margin-top:12px; flex-wrap:wrap; }
+  @media (max-width:480px) { .row { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Musterangebot-Generator</h1>
+  <p>Apothekendaten eingeben → fertiger IXOS-Kostenvoranschlag als PDF</p></div>
+  <button id="installBtn">Als App installieren</button>
+</header>
+<main>
+  <section class="card">
+    <h2><span class="num">1</span>Vorlagen-Ordner</h2>
+    <div class="folder">
+      <button class="sec" id="pick">Ordner wählen</button>
+      <span id="folderInfo" class="mu">Noch kein Ordner gewählt</span>
+    </div>
+    <div id="fallback" style="display:none">
+      <p class="mu">Dieser Browser kann nicht direkt in Ordner speichern. Bitte die Vorlage („extern.pdf“) auswählen, das fertige Angebot wird dann heruntergeladen. Edge oder Chrome können es direkt im Ordner speichern.</p>
+      <input type="file" id="tplFile" accept="application/pdf">
+    </div>
+    <div id="tplStatus" class="status"></div>
+  </section>
+
+  <section class="card">
+    <h2><span class="num">2</span>Apothekendaten</h2>
+    <form id="f" autocomplete="off">
+      <label for="inhaber">Inhaber/-in</label>
+      <input id="inhaber" required placeholder="z. B. Dr. Simon Krivec">
+      <label for="apotheke">Apothekenname</label>
+      <input id="apotheke" required placeholder="z. B. Adler Apotheke">
+      <label for="strasse">Straße und Hausnummer</label>
+      <input id="strasse" required placeholder="z. B. Galmesweg 68">
+      <div class="row3">
+        <div><label for="plz">PLZ</label><input id="plz" required inputmode="numeric" maxlength="5" pattern="\d{5}" placeholder="47445"></div>
+        <div><label for="ort">Ort</label><input id="ort" required placeholder="Moers"></div>
+      </div>
+      <label for="datum">Angebotsdatum</label>
+      <input id="datum" type="date" required>
+      <button class="pri" id="go" type="submit">Musterangebot erstellen</button>
+      <div id="goStatus" class="status"></div>
+    </form>
+  </section>
+
+  <section class="card" id="result">
+    <h2><span class="num">✓</span>Fertig</h2>
+    <div id="resText"></div>
+    <div class="btns">
+      <button class="sec" id="open">PDF öffnen</button>
+      <button class="sec" id="again">Nächstes Angebot</button>
+    </div>
+  </section>
+</main>
+
+<script src="lib/pdf-lib.min.js"></script>
+<script src="core.js"></script>
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const hasFS = "showDirectoryPicker" in window;
+  let dir = null, tplBytesFallback = null, lastBlobUrl = null;
+
+  // ---- IndexedDB: gewählten Ordner merken ----
+  const idb = () => new Promise((res, rej) => { const r = indexedDB.open("musterangebot", 1); r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  const kvGet = async (k) => { try { const db = await idb(); return await new Promise((res) => { const q = db.transaction("kv").objectStore("kv").get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(null); }); } catch (e) { return null; } };
+  const kvSet = async (k, v) => { try { const db = await idb(); db.transaction("kv", "readwrite").objectStore("kv").put(v, k); } catch (e) {} };
+
+  // ---- Datum ----
+  const today = new Date();
+  $("datum").value = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  const deDate = (iso) => { const [y, m, d] = iso.split("-"); return `${d}.${m}.${y}`; };
+
+  // ---- Vorlage im Ordner finden ----
+  async function findTemplate(handle) {
+    let best = null;
+    for await (const [name, h] of handle.entries()) {
+      if (h.kind !== "file") continue;
+      const n = name.toLowerCase();
+      if (!n.endsWith(".pdf") || n.startsWith("musterangebot ")) continue;
+      if (n === "extern.pdf") return h;
+      if (n.includes("extern") && !best) best = h;
+    }
+    return best;
+  }
+  async function ensurePerm(handle, ask) {
+    const opts = { mode: "readwrite" };
+    if ((await handle.queryPermission(opts)) === "granted") return true;
+    if (!ask) return false;
+    return (await handle.requestPermission(opts)) === "granted";
+  }
+  async function showFolder(ask) {
+    if (!dir) return;
+    $("folderInfo").innerHTML = `Ordner: <b>${dir.name}</b>`;
+    $("pick").textContent = "Ordner ändern";
+    if (!(await ensurePerm(dir, ask))) {
+      $("tplStatus").innerHTML = `<span class="mu">Zugriff wird beim Erstellen kurz bestätigt.</span>`;
+      return;
+    }
+    const t = await findTemplate(dir);
+    $("tplStatus").innerHTML = t ? `<span class="ok">✓ Vorlage gefunden: ${t.name}</span>` : `<span class="bad">Keine Vorlage „extern.pdf“ in diesem Ordner gefunden.</span>`;
+  }
+
+  if (hasFS) {
+    kvGet("dir").then((h) => { if (h) { dir = h; showFolder(false); } });
+    $("pick").onclick = async () => {
+      try {
+        dir = await window.showDirectoryPicker({ id: "musterangebot", mode: "readwrite", startIn: dir || "documents" });
+        await kvSet("dir", dir); await showFolder(true);
+      } catch (e) { if (e.name !== "AbortError") $("tplStatus").innerHTML = `<span class="bad">${e.message}</span>`; }
+    };
+  } else {
+    $("pick").style.display = "none"; $("folderInfo").style.display = "none"; $("fallback").style.display = "block";
+    $("tplFile").onchange = async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      tplBytesFallback = new Uint8Array(await f.arrayBuffer());
+      $("tplStatus").innerHTML = `<span class="ok">✓ Vorlage geladen: ${f.name}</span>`;
+    };
+  }
+
+  // ---- Erstellen ----
+  $("f").onsubmit = async (ev) => {
+    ev.preventDefault();
+    const st = $("goStatus"); st.textContent = ""; $("result").style.display = "none";
+    const data = {
+      inhaber: $("inhaber").value, apotheke: $("apotheke").value, strasse: $("strasse").value,
+      plz: $("plz").value, ort: $("ort").value, datum: deDate($("datum").value)
+    };
+    $("go").disabled = true; st.innerHTML = `<span class="mu">Angebot wird erstellt …</span>`;
+    try {
+      let tplBytes, tplHandle;
+      if (hasFS) {
+        if (!dir) throw new Error("Bitte zuerst den Vorlagen-Ordner wählen.");
+        if (!(await ensurePerm(dir, true))) throw new Error("Kein Zugriff auf den Ordner erlaubt.");
+        tplHandle = await findTemplate(dir);
+        if (!tplHandle) throw new Error("Keine Vorlage „extern.pdf“ im Ordner gefunden.");
+        tplBytes = new Uint8Array(await (await tplHandle.getFile()).arrayBuffer());
+      } else {
+        if (!tplBytesFallback) throw new Error("Bitte zuerst die Vorlage auswählen.");
+        tplBytes = tplBytesFallback;
+      }
+      const { bytes, report } = await Musterangebot.generate(tplBytes, data);
+      if (!report.ok) throw new Error("In der Vorlage wurden die Platzhalter (Kopfzeile bzw. Adressblock) nicht gefunden. Hat sich die Vorlage geändert?");
+      const name = Musterangebot.fileName(data);
+      const blob = new Blob([bytes], { type: "application/pdf" });
+      if (lastBlobUrl) URL.revokeObjectURL(lastBlobUrl);
+      lastBlobUrl = URL.createObjectURL(blob);
+      let where;
+      if (hasFS) {
+        let exists = false;
+        try { await dir.getFileHandle(name); exists = true; } catch (e) {}
+        if (exists && !confirm(`„${name}“ gibt es schon. Überschreiben?`)) { st.innerHTML = `<span class="mu">Abgebrochen.</span>`; return; }
+        const fh = await dir.getFileHandle(name, { create: true });
+        const w = await fh.createWritable(); await w.write(blob); await w.close();
+        where = `im Ordner <b>${dir.name}</b>`;
+      } else {
+        const a = document.createElement("a"); a.href = lastBlobUrl; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+        where = "im Download-Ordner";
+      }
+      st.textContent = "";
+      const blocks = report.blocks.map(b => `<li>${b.art} (Seite ${b.page})</li>`).join("");
+      $("resText").innerHTML = `<p>Gespeichert ${where} als<br><b>${name}</b></p>
+        <p class="mu">Ersetzt: Kopfzeile aller ${report.pages} Seiten (Kostenvoranschlag statt Angebotsnummer, Datum, Kunde)${report.fliesstext ? ", " + report.fliesstext + " Textstellen auf „Kostenvoranschlag“ umgestellt" : ""}${report.titel ? ", Titel auf dem Deckblatt" : ""}, Adressblock in:</p><ul class="mu">${blocks}</ul>`;
+      $("result").style.display = "block";
+      $("result").scrollIntoView({ behavior: "smooth" });
+    } catch (e) {
+      st.innerHTML = `<span class="bad">${e.message}</span>`;
+    } finally { $("go").disabled = false; }
+  };
+  $("open").onclick = () => { if (lastBlobUrl) window.open(lastBlobUrl, "_blank"); };
+  // ---- App (PWA): Service Worker, Auto-Update, Installieren ----
+  if ("serviceWorker" in navigator && location.protocol !== "file:") {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("sw.js").then((reg) => {
+        reg.addEventListener("updatefound", () => {
+          const sw = reg.installing; if (!sw) return;
+          sw.addEventListener("statechange", () => { if (sw.state === "installed" && navigator.serviceWorker.controller) sw.postMessage("skipWaiting"); });
+        });
+      }).catch((e) => console.warn("SW:", e));
+      // Nur bei einem echten Update neu laden, nicht beim allerersten Einrichten
+      const hadController = !!navigator.serviceWorker.controller;
+      let reloaded = false;
+      navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadController && !reloaded) { reloaded = true; location.reload(); } });
+    });
+  }
+  let deferredInstall = null;
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferredInstall = e; $("installBtn").style.display = "inline-block"; });
+  $("installBtn").onclick = async () => { if (!deferredInstall) return; deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null; $("installBtn").style.display = "none"; };
+  window.addEventListener("appinstalled", () => { $("installBtn").style.display = "none"; });
+
+  $("again").onclick = () => { ["inhaber", "apotheke", "strasse", "plz", "ort"].forEach(id => $(id).value = ""); $("result").style.display = "none"; $("inhaber").focus(); };
+})();
+</script>
+</body>
+</html>
