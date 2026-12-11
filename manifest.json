@@ -2,7 +2,7 @@
   "name": "Musterangebot-Generator",
   "short_name": "Musterangebot",
   "description": "IXOS-Kostenvoranschlag aus der Vorlage mit Apothekendaten erstellen",
-  "id": "/musterangebot/",
+  "id": "/Musterangebot/",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
