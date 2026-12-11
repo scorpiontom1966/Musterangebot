@@ -1,4 +1,4 @@
-const CACHE = "musterangebot-v1";
+const CACHE = "musterangebot-v2";
 const SHELL = ["./", "./index.html", "./manifest.json", "./core.js", "./lib/pdf-lib.min.js", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("message", (e) => { if (e.data === "skipWaiting") self.skipWaiting(); });
